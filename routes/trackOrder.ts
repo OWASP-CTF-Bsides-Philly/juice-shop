@@ -8,6 +8,7 @@ import * as challengeUtils from '../lib/challengeUtils'
 import { type Request, type Response } from 'express'
 import * as db from '../data/mongodb'
 import { challenges } from '../data/datacache'
+import * as security from '../lib/insecurity'
 
 export function trackOrder () {
   return (req: Request, res: Response) => {
@@ -20,6 +21,9 @@ export function trackOrder () {
       challengeUtils.solveIf(challenges.noSqlOrdersChallenge, () => { return result.data.length > 1 })
       if (result.data[0] === undefined) {
         result.data[0] = { orderId: id }
+      }
+      for (const item of result.data) {
+        item.orderId = security.sanitizeSecure(String(item.orderId ?? ''))
       }
       res.json(result)
     }, () => {
