@@ -237,7 +237,8 @@ const routes: Routes = [
   },
   { // vuln-code-snippet neutral-line web3SandboxChallenge
     path: 'web3-sandbox', // vuln-code-snippet vuln-line web3SandboxChallenge
-    loadChildren: async () => await loadWeb3SandboxModule() // vuln-code-snippet neutral-line web3SandboxChallenge
+    loadChildren: async () => await loadWeb3SandboxModule(), // vuln-code-snippet neutral-line web3SandboxChallenge
+    canActivate: [LoginGuard, VerifiedLoginGuard]
   }, // vuln-code-snippet neutral-line web3SandboxChallenge
   {
     path: 'chatbot',
@@ -249,7 +250,8 @@ const routes: Routes = [
   },
   {
     path: 'bee-haven',
-    loadChildren: async () => await loadFaucetModule()
+    loadChildren: async () => await loadFaucetModule(),
+    canActivate: [LoginGuard, VerifiedLoginGuard]
   },
   // vuln-code-snippet start tokenSaleChallenge
   {
