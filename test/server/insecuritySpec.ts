@@ -33,6 +33,27 @@ describe('insecurity', () => {
     })
   })
 
+  describe('password hashing', () => {
+    it('hashes passwords with unique salts and verifies them', async () => {
+      const password = 'correct horse battery staple'
+      const firstHash = await security.hashPassword(password)
+      const secondHash = await security.hashPassword(password)
+
+      expect(firstHash).to.not.equal(secondHash)
+      expect(security.passwordHashNeedsRehash(firstHash)).to.equal(false)
+      expect(await security.verifyPassword(password, firstHash)).to.equal(true)
+      expect(await security.verifyPassword('incorrect password', firstHash)).to.equal(false)
+    })
+
+    it('verifies legacy hashes so they can be upgraded on login', async () => {
+      const legacyHash = security.hash('legacy password')
+
+      expect(security.passwordHashNeedsRehash(legacyHash)).to.equal(true)
+      expect(await security.verifyPassword('legacy password', legacyHash)).to.equal(true)
+      expect(await security.verifyPassword('incorrect password', legacyHash)).to.equal(false)
+    })
+  })
+
   describe('generateCoupon', () => {
     it('returns base85-encoded month, year and discount as coupon code', () => {
       const coupon = security.generateCoupon(20, new Date('1980-01-02'))
