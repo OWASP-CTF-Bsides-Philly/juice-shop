@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import path from 'node:path'
+import fs from 'node:fs'
 import { challenges } from '../../data/datacache'
 import * as utils from '../../lib/utils'
 import { createTestApp } from './helpers/setup'
@@ -61,12 +62,23 @@ void describe('/file-upload', () => {
   })
 
   if (utils.isChallengeEnabled(challenges.xxeFileDisclosureChallenge) || utils.isChallengeEnabled(challenges.xxeDosChallenge)) {
+    void it('POST large plain XML file is answered without blocking the server', async () => {
+      const xml = '<?xml version="1.0"?><complaint>' + 'A'.repeat(150000) + '</complaint>'
+      const start = Date.now()
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', Buffer.from(xml), 'complaint.xml')
+      assert.equal(res.status, 410)
+      assert.ok(Date.now() - start < 3000, `took ${Date.now() - start}ms`)
+    })
+
     void it('POST file type XML with XXE attack against Windows', async () => {
       const file = path.resolve(__dirname, '../files/xxeForWindows.xml')
       const res = await request(app)
         .post('/file-upload')
         .attach('file', file)
       assert.equal(res.status, 410)
+      assert.ok(!utils.matchesSystemIniFile(res.text), 'system.ini contents must not be disclosed')
     })
 
     void it('POST file type XML with XXE attack against Linux', async () => {
@@ -75,6 +87,7 @@ void describe('/file-upload', () => {
         .post('/file-upload')
         .attach('file', file)
       assert.equal(res.status, 410)
+      assert.ok(!utils.matchesEtcPasswdFile(res.text), '/etc/passwd contents must not be disclosed')
     })
 
     void it('POST file type XML with Billion Laughs attack is caught by parser', async () => {
@@ -123,10 +136,14 @@ void describe('/file-upload', () => {
 
   void it('POST zip file with directory traversal payload', async () => {
     const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
+    const legalFile = path.resolve('ftp/legal.md')
+    const legalBefore = fs.readFileSync(legalFile, 'utf8')
     const res = await request(app)
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
+    await new Promise(resolve => setTimeout(resolve, 500))
+    assert.equal(fs.readFileSync(legalFile, 'utf8'), legalBefore, 'zip entry must not be written outside uploads/complaints')
   })
 
   void it('POST zip file with password protection', async () => {
