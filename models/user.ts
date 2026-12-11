@@ -70,11 +70,11 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
           }
           this.setDataValue('email', email)
         }
-      }, // vuln-code-snippet hide-end
+      },
       password: {
         type: DataTypes.STRING,
         set (clearTextPassword: string) {
-          this.setDataValue('password', security.hash(clearTextPassword)) // vuln-code-snippet vuln-line weakPasswordChallenge
+          this.setDataValue('password', clearTextPassword)
         }
       }, // vuln-code-snippet end weakPasswordChallenge
       role: {
@@ -137,6 +137,15 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
           'Nice try, but this is not how the "Ephemeral Accountant" challenge works!'
         )
       )
+    }
+  })
+
+  User.addHook('beforeSave', async (user: User) => {
+    if (user.changed('password')) {
+      const password = user.getDataValue('password')
+      if (typeof password === 'string') {
+        user.setDataValue('password', await security.hashPassword(password))
+      }
     }
   })
 }
