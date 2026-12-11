@@ -7,15 +7,10 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
-import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
-import { type Product } from '../../data/types'
-import * as security from '../../lib/insecurity'
 
 let app: Express
-
-const authHeader = { Authorization: `Bearer ${security.authorize()}`, 'content-type': 'application/json' }
 
 before(async () => {
   const result = await createTestApp()
@@ -35,10 +30,12 @@ void describe('/rest/products/:id/reviews', () => {
   })
 
   void it('GET product reviews attack by injecting a mongoDB sleep command', async () => {
+    const start = Date.now()
     const res = await request(app)
-      .get('/rest/products/sleep(1)/reviews')
+      .get('/rest/products/sleep(1000)/reviews')
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.ok(Date.now() - start < 2000, `took ${Date.now() - start}ms`)
   })
 
   // FIXME Turn on when #1960 is resolved
@@ -62,27 +59,48 @@ void describe('/rest/products/:id/reviews', () => {
 
 void describe('/rest/products/reviews', () => {
   let reviewId: string
+  let jimToken: string
+  let jimReviewId: string
 
   before(async () => {
     const res = await request(app)
       .get('/rest/products/1/reviews')
     const response = res.body
     reviewId = response.data[0]._id
+
+    jimToken = (await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })).token
+    await request(app)
+      .put('/rest/products/1/reviews')
+      .send({ message: 'Jim was here', author: 'jim@juice-sh.op' })
+    const reviews = (await request(app).get('/rest/products/1/reviews')).body.data
+    jimReviewId = reviews.find((review: { author: string }) => review.author === 'jim@juice-sh.op')._id
   })
 
-  void it('PATCH single product review can be edited', async () => {
+  void it('PATCH single product review can be edited by its author', async () => {
     const res = await request(app)
       .patch('/rest/products/reviews')
-      .set(authHeader)
+      .set({ Authorization: `Bearer ${jimToken}`, 'content-type': 'application/json' })
       .send({
-        id: reviewId,
+        id: jimReviewId,
         message: 'Lorem Ipsum'
       })
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.modified, 'number')
+    assert.equal(res.body.modified, 1)
     assert.ok(Array.isArray(res.body.original))
     assert.ok(Array.isArray(res.body.updated))
+  })
+
+  void it('PATCH product review of another user is not modified', async () => {
+    const res = await request(app)
+      .patch('/rest/products/reviews')
+      .set({ Authorization: `Bearer ${jimToken}`, 'content-type': 'application/json' })
+      .send({
+        id: reviewId,
+        message: 'forged by jim'
+      })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.modified, 0)
   })
 
   void it('PATCH single product review editing need an authenticated user', async () => {
@@ -123,21 +141,14 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('PATCH multiple product review via injection', async () => {
-    const totalReviews = config.get<Product[]>('products').reduce((sum: number, { reviews = [] }: any) => sum + reviews.length, 1)
-
+  void it('PATCH multiple product reviews via injection is rejected', async () => {
     const res = await request(app)
       .patch('/rest/products/reviews')
-      .set(authHeader)
+      .set({ Authorization: `Bearer ${jimToken}`, 'content-type': 'application/json' })
       .send({
         id: { $ne: -1 },
         message: 'trololololololololololololololololololololololololololol'
       })
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.modified, 'number')
-    assert.ok(Array.isArray(res.body.original))
-    assert.ok(Array.isArray(res.body.updated))
-    assert.equal(res.body.modified, totalReviews)
+    assert.equal(res.status, 400)
   })
 })
