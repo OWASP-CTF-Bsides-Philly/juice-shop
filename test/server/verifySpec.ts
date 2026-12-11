@@ -101,9 +101,20 @@ describe('verify', () => {
       expect(challenges.adminSectionChallenge.solved).to.equal(true)
     })
 
-    it('"tokenSaleChallenge" is solved when the 56px.png transpixel is requested', () => {
+    it('"tokenSaleChallenge" is not solved for an unauthenticated transpixel request', () => {
       challenges.tokenSaleChallenge = { solved: false, save } as unknown as Challenge
       req.url = 'http://juice-sh.op/public/images/padding/56px.png'
+
+      verify.accessControlChallenges()(req, res, next)
+
+      expect(challenges.tokenSaleChallenge.solved).to.equal(false)
+    })
+
+    it('"tokenSaleChallenge" is solved for an authenticated transpixel request', () => {
+      challenges.tokenSaleChallenge = { solved: false, save } as unknown as Challenge
+      req.url = 'http://juice-sh.op/public/images/padding/56px.png'
+      const token = security.authorize({ data: { id: 42, email: 'test@juice-sh.op' } })
+      req.headers = { authorization: `Bearer ${token}` }
 
       verify.accessControlChallenges()(req, res, next)
 

@@ -169,7 +169,8 @@ const routes: Routes = [
   },
   {
     path: 'bee-haven',
-    loadChildren: async () => await loadFaucetModule()
+    loadChildren: async () => await loadFaucetModule(),
+    canActivate: [LoginGuard, VerifiedLoginGuard]
   },
    {
     matcher: oauthMatcher,
@@ -178,7 +179,8 @@ const routes: Routes = [
   },
   {
     matcher: tokenMatcher,
-    component: TokenSaleComponent
+    component: TokenSaleComponent,
+    canActivate: [LoginGuard, VerifiedLoginGuard]
   },
   {
     path: 'coding-challenge/:challengeKey',
