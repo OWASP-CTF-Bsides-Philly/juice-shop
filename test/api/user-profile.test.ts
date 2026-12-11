@@ -51,4 +51,23 @@ void describe('/profile', () => {
 
     assert.equal(res.status, 302)
   })
+
+  void it('GET user profile renders template syntax in the username as plain text', async () => {
+    for (const username of ['#{7*7}', 'a#{7*7}', 'x !{6*7}']) {
+      await request(app)
+        .post('/profile')
+        .set('Cookie', authHeader.Cookie)
+        .type('form')
+        .send({ username })
+        .redirects(0)
+
+      const res = await request(app)
+        .get('/profile')
+        .set('Cookie', authHeader.Cookie)
+
+      assert.equal(res.status, 200)
+      const shown = /text-align: center;">([^<]*)</.exec(res.text)?.[1]
+      assert.equal(shown, username)
+    }
+  })
 })
