@@ -80,7 +80,8 @@ export const promotionVideo = () => {
 function getSubsFromFile () {
   const subtitles = config.get<string>('application.promotion.subtitles') ?? 'owasp_promo.vtt'
   const data = fs.readFileSync('frontend/dist/frontend/assets/public/videos/' + subtitles, 'utf8')
-  return data.toString()
+  // The subtitles end up inside of a script element, which they must not be able to close
+  return data.replace(/<\//g, '<\\/')
 }
 
 function videoPath () {
