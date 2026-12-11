@@ -31,6 +31,11 @@ export function resetPassword () {
       res.status(401).send(res.__('New and repeated password do not match.'))
       return
     }
+    // Answers this short are too easy to guess or look up
+    if (typeof answer !== 'string' || answer.length < 8) {
+      res.status(401).send(res.__('Wrong answer to security question.'))
+      return
+    }
     try {
       const data = await SecurityAnswerModel.findOne({
         include: [{
