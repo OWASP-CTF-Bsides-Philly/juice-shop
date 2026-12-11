@@ -201,10 +201,18 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET folder containing access log files for "Access Log" challenge', async () => {
+  void it('GET access log files is not possible via the web server', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
+    assert.equal(res.status, 404)
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.doesNotMatch(res.text, /HTTP\/1\.1" \d{3}/)
+  })
+
+  void it('GET directory listing of access log files is not possible', async () => {
+    const res = await request(app)
+      .get('/support/logs')
+    assert.equal(res.status, 404)
+    assert.doesNotMatch(res.text, /access\.log/)
   })
 })

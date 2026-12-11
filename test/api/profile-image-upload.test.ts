@@ -9,6 +9,8 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import path from 'node:path'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 
@@ -98,6 +100,43 @@ void describe('/profile/image/url', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+  })
+
+  void it('POST profile image URL pointing to an internal address is not fetched', async () => {
+    const internal = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'image/png' })
+      res.end('internal-only data')
+    })
+    await new Promise<void>(resolve => internal.listen(0, '127.0.0.1', resolve))
+    const { port } = internal.address() as AddressInfo
+    const { token } = await login(app, {
+      email: `jim@${config.get<string>('application.domain')}`,
+      password: 'ncc-1701'
+    })
+
+    try {
+      for (const imageUrl of [
+        `http://127.0.0.1:${port}/solve/challenges/server-side.png`,
+        `http://localhost:${port}/avatar.png`,
+        `http://[::ffff:127.0.0.1]:${port}/avatar.png`
+      ]) {
+        const res = await request(app)
+          .post('/profile/image/url')
+          .set('Cookie', `token=${token}`)
+          .type('form')
+          .send({ imageUrl })
+          .redirects(0)
+        assert.equal(res.status, 302)
+
+        const profile = await request(app)
+          .get('/profile')
+          .set('Cookie', `token=${token}`)
+        const shownImage = /img class="img-rounded" src="([^"]*)"/.exec(profile.text)?.[1]
+        assert.equal(shownImage, imageUrl, 'internal URL must be kept as a link, not downloaded')
+      }
+    } finally {
+      internal.close()
+    }
   })
 
   void it('POST profile image URL forbidden for anonymous user', { skip: 'FIXME runs into "socket hang up"' }, async () => {

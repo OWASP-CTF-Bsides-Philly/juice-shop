@@ -49,14 +49,35 @@ void describe('/rest/products/:id/reviews', () => {
   })
 
   void it('PUT single product review can be created', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
     const res = await request(app)
       .put('/rest/products/1/reviews')
+      .set('Authorization', `Bearer ${token}`)
       .send({
-        message: 'Lorem Ipsum',
-        author: 'Anonymous'
+        message: 'Lorem Ipsum'
       })
     assert.equal(res.status, 201)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+  })
+
+  void it('PUT product review with a forged author is stored under the logged-in user', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    const message = `forged review ${Date.now()}`
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message, author: 'admin@juice-sh.op' })
+    assert.equal(res.status, 201)
+    const reviews = await request(app).get('/rest/products/1/reviews')
+    const review = reviews.body.data.find((r: { message: string }) => r.message === message)
+    assert.equal(review?.author, 'jim@juice-sh.op')
+  })
+
+  void it('PUT product review without being logged in is refused', async () => {
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .send({ message: 'Lorem Ipsum', author: 'admin@juice-sh.op' })
+    assert.equal(res.status, 401)
   })
 })
 
@@ -124,7 +145,7 @@ void describe('/rest/products/reviews', () => {
   })
 
   void it('PATCH multiple product review via injection', async () => {
-    const totalReviews = config.get<Product[]>('products').reduce((sum: number, { reviews = [] }: any) => sum + reviews.length, 1)
+    const totalReviews = config.get<Product[]>('products').reduce((sum: number, { reviews = [] }: any) => sum + reviews.length, 2)
 
     const res = await request(app)
       .patch('/rest/products/reviews')
