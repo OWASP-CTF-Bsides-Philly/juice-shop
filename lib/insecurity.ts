@@ -41,6 +41,71 @@ interface IAuthenticatedUsers {
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
+
+const PASSWORD_HASH_PREFIX = 'scrypt$1$'
+const PASSWORD_SALT_LENGTH = 16
+const PASSWORD_KEY_LENGTH = 64
+
+function derivePasswordKey (password: string, salt: Buffer) {
+  return new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, PASSWORD_KEY_LENGTH, (error, key) => {
+      if (error) {
+        reject(error)
+      } else {
+        resolve(key)
+      }
+    })
+  })
+}
+
+function parsePasswordHash (storedHash: string) {
+  if (typeof storedHash !== 'string') {
+    return undefined
+  }
+
+  const parts = storedHash.split('$')
+  if (parts.length !== 4 || parts[0] !== 'scrypt' || parts[1] !== '1') {
+    return undefined
+  }
+
+  const salt = Buffer.from(parts[2], 'base64')
+  const key = Buffer.from(parts[3], 'base64')
+  if (
+    salt.length !== PASSWORD_SALT_LENGTH ||
+    key.length !== PASSWORD_KEY_LENGTH ||
+    salt.toString('base64') !== parts[2] ||
+    key.toString('base64') !== parts[3]
+  ) {
+    return undefined
+  }
+
+  return { salt, key }
+}
+
+export async function hashPassword (password: string) {
+  const salt = crypto.randomBytes(PASSWORD_SALT_LENGTH)
+  const key = await derivePasswordKey(password, salt)
+  return `${PASSWORD_HASH_PREFIX}${salt.toString('base64')}$${key.toString('base64')}`
+}
+
+export async function verifyPassword (password: string, storedHash: string) {
+  const parsedHash = parsePasswordHash(storedHash)
+  if (parsedHash) {
+    const key = await derivePasswordKey(password, parsedHash.salt)
+    return crypto.timingSafeEqual(key, parsedHash.key)
+  }
+
+  if (/^[a-f\d]{32}$/i.test(storedHash)) {
+    const legacyHash = Buffer.from(storedHash, 'hex')
+    const candidateHash = Buffer.from(hash(password), 'hex')
+    return crypto.timingSafeEqual(candidateHash, legacyHash)
+  }
+
+  return false
+}
+
+export const passwordHashNeedsRehash = (storedHash: string) => parsePasswordHash(storedHash) === undefined
+
 export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
 
 export const cutOffPoisonNullByte = (str: string) => {
